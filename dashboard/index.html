@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay | Infrastructure Intelligence</title>
+<style nonce="__RELAY_NONCE__">
+:root {
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  color: #172a46;
+  background: #f5f7fa;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1280px; margin: auto; padding: 32px; }
+header {
+  display: flex; justify-content: space-between;
+  align-items: center; gap: 16px;
+  border-bottom: 1px solid #dce3ec;
+  padding-bottom: 22px; margin-bottom: 30px;
+}
+.logo {
+  font-size: 34px; font-weight: 750;
+  letter-spacing: -2px;
+}
+h1 { font-size: 28px; letter-spacing: -1px; }
+h2 { font-size: 16px; margin: 0 0 18px; }
+p, label, small { color: #64748b; }
+small { font-size: 12px; }
+.panel {
+  background: white; border: 1px solid #e0e6ee;
+  border-radius: 14px; padding: 22px;
+  margin-bottom: 18px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.metric {
+  font-size: 28px; font-weight: 650;
+  letter-spacing: -1px; margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+form {
+  display: flex; flex-wrap: wrap;
+  align-items: end; gap: 14px;
+}
+.field { flex: 1; min-width: 150px; }
+label { display: block; font-size: 12px; margin-bottom: 6px; }
+input, select, button {
+  width: 100%; padding: 12px; border-radius: 7px;
+  border: 1px solid #dce3ec; font: inherit;
+}
+button {
+  width: auto; background: #233e65;
+  color: white; cursor: pointer;
+}
+button:disabled { opacity: .5; cursor: wait; }
+.secondary { background: white; color: #233e65; }
+.status { font-size: 13px; margin-top: 14px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td {
+  text-align: left; padding: 12px 8px;
+  font-size: 13px; border-bottom: 1px solid #e8edf3;
+}
+th { color: #64748b; font-weight: 500; }
+progress {
+  width: 100%; height: 8px;
+  accent-color: #7596ca;
+}
+.finding {
+  padding: 14px 0;
+  border-bottom: 1px solid #e8edf3;
+  line-height: 1.6;
+  font-size: 14px;
+}
+footer {
+  display: flex; justify-content: space-between;
+  font-size: 12px; color: #64748b;
+  padding: 16px 0;
+}
+[hidden] { display: none !important; }
+@media (max-width: 800px) {
+  main { padding: 20px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .grid { grid-template-columns: 1fr; }
+  header { align-items: start; flex-direction: column; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="logo">relay.</div>
+  <small>AI Infrastructure Intelligence</small>
+</header>
+
+<h1>Infrastructure overview</h1>
+<p>Governed inference, predictive analytics and operational intelligence.</p>
+
+<section class="panel">
+  <form id="controls">
+    <div class="field">
+      <label for="key">Organization API key</label>
+      <input id="key" type="password" required
+             autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="days">Reporting period</label>
+      <select id="days">
+        <option value="7">Last 7 days</option>
+        <option value="14">Last 14 days</option>
+        <option value="30">Last 30 days</option>
+        <option value="90">Last 90 days</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="provider">Inference provider</label>
+      <select id="provider">
+        <option value="ollama-qwen3">Qwen3</option>
+        <option value="ollama-gemma3">Gemma3</option>
+      </select>
+    </div>
+    <button id="refresh" type="submit">Load analytics</button>
+    <button id="clear" class="secondary" type="button">Clear</button>
+  </form>
+  <div id="status" class="status" role="status">
+    Enter your API key to load live analytics.
+  </div>
+</section>
+
+<section id="workspace" hidden>
+  <h2 id="organization"></h2>
+
+  <div class="grid">
+    <div class="panel">
+      <small>Inference requests</small>
+      <div class="metric" id="requests">—</div>
+      <small>Successful requests</small>
+    </div>
+    <div class="panel">
+      <small>Recorded tokens</small>
+      <div class="metric" id="tokens">—</div>
+      <small>Real and simulated usage</small>
+    </div>
+    <div class="panel">
+      <small>Daily token allocation</small>
+      <div class="metric" id="budget">—</div>
+      <small>Organization policy</small>
+    </div>
+    <div class="panel">
+      <small>Predicted daily P95</small>
+      <div class="metric" id="latency">—</div>
+      <small id="latencyRisk"></small>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>Daily token consumption · UTC</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Real tokens</th>
+            <th>Simulated tokens</th>
+            <th>Requests</th>
+            <th>Relative usage</th>
+          </tr>
+        </thead>
+        <tbody id="usageRows"></tbody>
+      </table>
+    </div>
+    <p id="emptyUsage" hidden>No recorded usage in this period.</p>
+  </section>
+
+  <div class="grid two">
+    <section class="panel">
+      <h2>Consumption forecast</h2>
+      <div class="metric" id="forecast">—</div>
+      <small>Predicted tokens per day</small>
+      <p id="forecastStatus"></p>
+      <p id="forecastError"></p>
+    </section>
+    <section class="panel">
+      <h2>Budget intelligence</h2>
+      <div class="metric" id="utilization">—</div>
+      <small>Projected real-usage utilization</small>
+      <p id="budgetRisk"></p>
+    </section>
+    <section class="panel">
+      <h2>Anomaly detection</h2>
+      <div class="metric" id="anomaly">—</div>
+      <p id="anomalyStatus"></p>
+    </section>
+    <section class="panel">
+      <h2>Operational investigation</h2>
+      <div class="metric" id="conclusion">—</div>
+      <p id="coverage"></p>
+      <small>Deterministic, read-only investigation</small>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Investigation findings</h2>
+    <div id="findings"></div>
+  </section>
+</section>
+
+<footer>
+  <span>Relay · AI Infrastructure Platform</span>
+  <span>rishijay.com</span>
+</footer>
+</main>
+
+<script nonce="__RELAY_NONCE__">
+"use strict";
+
+const byId = id => document.getElementById(id);
+const put = (id, value) => {
+  byId(id).textContent = value;
+};
+const fmt = value =>
+  value == null ? "—" : Number(value).toLocaleString();
+const label = value =>
+  String(value ?? "unknown").replaceAll("_", " ");
+
+let activeRequest = null;
+
+async function getJSON(path, key, signal) {
+  const response = await fetch(path, {
+    headers: { Authorization: `Bearer ${key}` },
+    cache: "no-store",
+    signal
+  });
+  if (!response.ok) {
+    throw new Error(`API returned HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+function render(usage, report) {
+  const evidence = report.evidence;
+  const forecast = evidence.forecast;
+  const anomaly = evidence.anomaly;
+  const latency = evidence.latency;
+  const budget = evidence.budget_risk;
+
+  put("organization", usage.organization);
+  put("requests", fmt(usage.total_requests));
+  put("tokens", fmt(usage.total_tokens));
+  put("budget", fmt(budget.daily_budget));
+
+  put("latency", latency.expected_daily_p95_ms == null
+    ? "—" : `${fmt(latency.expected_daily_p95_ms)} ms`);
+  put("latencyRisk", label(latency.slo_risk));
+
+  put("forecast", fmt(forecast.expected_daily_tokens));
+  put("forecastStatus",
+    forecast.reason ?? label(forecast.status));
+  put("forecastError", forecast.backtest_mae_tokens == null
+    ? "Backtest error unavailable"
+    : `Backtest MAE: ${fmt(forecast.backtest_mae_tokens)} tokens`);
+
+  put("utilization", budget.projected_utilization_percent == null
+    ? "—" : `${fmt(budget.projected_utilization_percent)}%`);
+  put("budgetRisk", label(budget.risk));
+
+  put("anomaly", label(anomaly.classification));
+  put("anomalyStatus", anomaly.reason ?? label(anomaly.status));
+
+  put("conclusion", label(report.conclusion));
+  put("coverage",
+    `${report.completed_checks} of ${report.total_checks} checks ready`);
+
+  const daily = new Map();
+
+  for (const row of usage.usage) {
+    const item = daily.get(row.date) ??
+      { real: 0, simulated: 0, requests: 0 };
+    if (row.is_simulated) {
+      item.simulated += row.total_tokens;
+    } else {
+      item.real += row.total_tokens;
+    }
+    item.requests += row.requests;
+    daily.set(row.date, item);
+  }
+
+  const rows = byId("usageRows");
+  rows.replaceChildren();
+
+  const maximum = Math.max(
+    1,
+    ...Array.from(daily.values(),
+      item => item.real + item.simulated)
+  );
+
+  for (const [date, item] of [...daily.entries()].sort()) {
+    const tr = document.createElement("tr");
+
+    for (const value of [
+      date, fmt(item.real), fmt(item.simulated), fmt(item.requests)
+    ]) {
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.append(td);
+    }
+
+    const td = document.createElement("td");
+    const bar = document.createElement("progress");
+
+    bar.max = maximum;
+    bar.value = item.real + item.simulated;
+    bar.setAttribute("aria-label", `${date} total tokens`);
+
+    td.append(bar);
+    tr.append(td);
+    rows.append(tr);
+  }
+
+  byId("emptyUsage").hidden = daily.size !== 0;
+
+  const findings = byId("findings");
+  findings.replaceChildren();
+
+  if (!report.findings.length) {
+    findings.textContent = report.completed_checks < report.total_checks
+      ? "No findings from available evidence. Coverage is incomplete."
+      : "No risk signals detected by the completed checks.";
+  }
+
+  for (const finding of report.findings) {
+    const entry = document.createElement("div");
+    entry.className = "finding";
+
+    const title = document.createElement("strong");
+    title.textContent =
+      `${label(finding.severity)} — ${finding.summary}`;
+
+    const detail = document.createElement("p");
+    detail.textContent = finding.recommendation;
+
+    entry.append(title, detail);
+    findings.append(entry);
+  }
+
+  byId("workspace").hidden = false;
+}
+
+byId("controls").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  activeRequest?.abort();
+
+  const controller = new AbortController();
+  activeRequest = controller;
+
+  const key = byId("key").value.trim();
+  const days = byId("days").value;
+  const provider = byId("provider").value;
+
+  byId("workspace").hidden = true;
+  byId("refresh").disabled = true;
+  put("status", "Loading organization analytics...");
+
+  try {
+    const [usage, report] = await Promise.all([
+      getJSON(`/v1/analytics/usage?days=${encodeURIComponent(days)}`,
+        key, controller.signal),
+      getJSON(`/v1/analytics/investigation?provider=${encodeURIComponent(provider)}`,
+        key, controller.signal)
+    ]);
+
+    if (activeRequest !== controller) return;
+
+    if (usage.organization_id !== report.organization_id) {
+      throw new Error("Tenant evidence mismatch");
+    }
+
+    render(usage, report);
+    put("status", "Live analytics loaded successfully.");
+
+  } catch (error) {
+    if (activeRequest !== controller) return;
+    byId("workspace").hidden = true;
+    put("status", error.message);
+
+  } finally {
+    if (activeRequest === controller) {
+      activeRequest = null;
+      byId("refresh").disabled = false;
+    }
+  }
+});
+
+byId("clear").addEventListener("click", () => {
+  activeRequest?.abort();
+  activeRequest = null;
+  byId("key").value = "";
+  byId("workspace").hidden = true;
+  byId("workspace").querySelectorAll(
+    ".metric, h2#organization, #findings, #usageRows, " +
+    "#forecastStatus, #forecastError, #latencyRisk, " +
+    "#budgetRisk, #anomalyStatus, #coverage"
+  ).forEach(node => node.replaceChildren());
+  byId("refresh").disabled = false;
+  put("status", "Session cleared. Enter an API key to continue.");
+});
+</script>
+</body>
+</html>

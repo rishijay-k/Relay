@@ -1,0 +1,56 @@
+name: relay
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    container_name: relay-redis
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:6385:6379"
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - noeviction
+
+    volumes:
+      - relay_redis_data:/data
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: relay-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: ${RELAY_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${RELAY_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${RELAY_POSTGRES_DB}
+
+    ports:
+      - "127.0.0.1:5438:5432"
+
+    volumes:
+      - relay_postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  relay_redis_data:
+  relay_postgres_data:
